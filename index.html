@@ -226,8 +226,9 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return 
 let accts=ls.get('hr_accounts')||{},user=null,save=fresh();
 let sessPin=null,cloud=false,pushT=0;
 // combine this device's save with the online one, so nothing is ever lost: most coins, every car, best score
-// sorry gift: once, only for players who already had an account (new accounts never get it)
-function applyGift(isNew){if(NO_SORRY||save.gift5k)return false;save.gift5k=true;if(isNew)return false;save.coins+=5000;return true}
+// sorry gift: once, only for the players whose progress was reset
+const SORRY_FOR=['beckett_so_cute2','max','itseli','peter','agent0','nathan456','joe'];
+function applyGift(){if(NO_SORRY||save.gift5k||!user||!SORRY_FOR.includes(user.toLowerCase()))return false;save.gift5k=true;save.coins+=5000;return true}
 // login popups run in order: Rush 2.0, Bike Update, then the sorry message
 let POPQ=[];function nextPop(){const f=POPQ.shift();if(f)f();else menu()}
 function showGift(){ov.hidden=false;ov.className='mid';ov.innerHTML=`<div class="card gift"><h2>Sorry!</h2><p class="gbig">An update reset everyone's progress.</p><p>Here's <span class="coin">5,000</span> coins to make up for it.</p><p>Old records are gone.</p><div class="btns"><button class="go" id="giftok">Thanks!</button></div></div>`;
