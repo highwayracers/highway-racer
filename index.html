@@ -158,7 +158,8 @@ button.link{background:none;border:0;color:var(--mute);text-decoration:underline
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>{
 const TESTMODE=false;
-const BIKE_LIVE=false; // Bike Update: flip to true to release the Inferno Hypersport // preview builds flip this to true: every car + unlimited coins, nothing goes online
+const BIKE_LIVE=false; // Bike Update: true releases the Inferno Hypersport
+const NO_SORRY=false; // Project Anti-Sorry: true = no sorry popup and no 5k gift
 
 const $=id=>document.getElementById(id);
 const game=$('game'),ov=$('ov');
@@ -225,9 +226,12 @@ const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return 
 let accts=ls.get('hr_accounts')||{},user=null,save=fresh();
 let sessPin=null,cloud=false,pushT=0;
 // combine this device's save with the online one, so nothing is ever lost: most coins, every car, best score
-function applyGift(isNew){if(save.gift5k)return false;save.coins+=5000;save.gift5k=true;return!isNew}
+// sorry gift: once, only for players who already had an account (new accounts never get it)
+function applyGift(isNew){if(NO_SORRY||save.gift5k)return false;save.gift5k=true;if(isNew)return false;save.coins+=5000;return true}
+// login popups run in order: Rush 2.0, Bike Update, then the sorry message
+let POPQ=[];function nextPop(){const f=POPQ.shift();if(f)f();else menu()}
 function showGift(){ov.hidden=false;ov.className='mid';ov.innerHTML=`<div class="card gift"><h2>Sorry!</h2><p class="gbig">An update reset everyone's progress.</p><p>Here's <span class="coin">5,000</span> coins to make up for it.</p><p>Old records are gone.</p><div class="btns"><button class="go" id="giftok">Thanks!</button></div></div>`;
-  $('giftok').onclick=()=>{if(!save.seen20)showRush();else if(BIKE_LIVE&&!save.seenBike)showBike();else menu()};$('giftok').focus()}
+  $('giftok').onclick=nextPop;$('giftok').focus()}
 // Rush 2.0 announcement, shown once per account (after the sorry message if they haven't seen it)
 function showRush(){const sec=(t,items)=>`<h3>${t}</h3><ul>${items.map(([b,d])=>`<li><b>${b}</b> ${d}</li>`).join('')}</ul>`;
   ov.hidden=false;ov.className='mid';ov.innerHTML=`<div class="card rush2"><p class="r2k">NEW UPDATE</p><h2>RUSH 2.0 UPDATE IS HERE</h2><div class="r2b">
@@ -235,11 +239,11 @@ function showRush(){const sec=(t,items)=>`<h3>${t}</h3><ul>${items.map(([b,d])=>
   ${sec('Customization',[['Paint','10 colors for every car'],['Rims','4 rim colors'],['Neon underglow','5 glow colors'],['Try before you buy','preview any look, then buy it for that car']])}
   ${sec('Racing',[['Race mode','7 real tracks with overpasses, tunnels, bridges and bumps'],['Time trials','fastest-lap leaderboard on every track'],['AI races','beat 3 AI racers for coins'],['Upgrades','engine, turbo, steering, tires and weight'],['Damage','hits hurt your engine, grip or steering until you repair']])}
 </div><div class="btns"><button class="go" id="r2ok">Let's go!</button></div></div>`;
-  $('r2ok').onclick=()=>{save.seen20=true;store();if(BIKE_LIVE&&!save.seenBike)showBike();else menu()};$('r2ok').focus()}
+  $('r2ok').onclick=()=>{save.seen20=true;store();nextPop()};$('r2ok').focus()}
 // Bike Update announcement (once per account, after Rush 2.0)
 function showBike(){ov.hidden=false;ov.className='mid';ov.innerHTML=`<div class="card rush2"><p class="r2k">NEW UPDATE</p><h2>BIKE UPDATE</h2><div class="r2b"><p style="text-align:center;color:#fff;font-size:17px;margin:8px 0">The <b style="color:#ff6b35">Inferno Hypersport</b> is here.</p>
   <ul><li><b>Mythic motorcycle</b> the fastest thing you can buy: 420 km/h</li><li><b>Thin and light</b> squeeze through gaps no car can fit</li><li><b>Powers</b> 2 lives, 4 nitros, 2 ghost modes, 2 slow-mos</li><li><b>Price</b> 250,000 coins. Find it in the Garage</li></ul></div>
-  <div class="btns"><button class="go" id="bkok">Let's ride!</button></div></div>`;$('bkok').onclick=()=>{save.seenBike=true;store();menu()};$('bkok').focus()}
+  <div class="btns"><button class="go" id="bkok">Let's ride!</button></div></div>`;$('bkok').onclick=()=>{save.seenBike=true;store();nextPop()};$('bkok').focus()}
 function mergeSave(a,b){const A=norm(a),B=norm(b),o=norm(Object.assign({},A,b||{}));o.coins=Math.max(A.coins,B.coins);o.best=Math.max(A.best,B.best);
   o.gift5k=!!(A.gift5k||B.gift5k);o.seen20=!!(A.seen20||B.seen20);o.seenBike=!!(A.seenBike||B.seenBike);o.cos={own:[...new Set([...A.cos.own,...B.cos.own])],car:Object.assign({},A.cos.car,B.cos.car)};o.up={};for(const S of[A.up,B.up])for(const id in S){o.up[id]=o.up[id]||{};for(const k in S[id])o.up[id][k]=Math.max(o.up[id][k]||0,S[id][k]||0)}o.owned=[...new Set([...A.owned,...B.owned])];o.codes=[...new Set([...(A.codes||[]),...(B.codes||[])])];o.sel=o.owned.includes(B.sel)&&B.coins>=A.coins?B.sel:A.sel;if(!o.owned.includes(o.sel))o.sel='hatch';return o}
 async function rpc(fn,args){const r=await fetch(SB.url.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB.key,'Content-Type':'application/json'},body:JSON.stringify(args),keepalive:fn==='hr_save'});
@@ -621,12 +625,13 @@ function login(msg){mode='login';ov.hidden=false;clearTraffic();showHud(false);o
     const bad=t=>{lm.textContent=t;lp.value='';lp.focus()};
     if(sbOn()){lm.className='msg ok';lm.textContent='Signing in…';
       const localOk=accts[key]&&accts[key].pin===h;let res=null;
-      try{res=await rpc('hr_login',{p_name:name,p_pin:pin,p_save:localOk?norm(accts[key].save):null})}catch(e){res=null}
+      try{res=await rpc('hr_login',{p_name:name,p_pin:pin,p_save:null})}catch(e){res=null}
       lm.className='msg';
       if(res&&res.ok){user=res.name;sessPin=pin;cloud=true;if(accts[key]&&accts[key].save)ls.set('hr_bak_'+key,accts[key].save);
-        save=localOk?mergeSave(accts[key].save,res.save):norm(res.save);accts[key]={name:user,pin:h,save};
-        if(VIP){for(const id of ALL_RELEASED())if(!save.owned.includes(id))save.owned.push(id)}const gift=applyGift(res.new&&!localOk);store();ls.set('hr_last',user);tab='play';view=save.sel;menu();
-        if(gift)showGift();else if(!save.seen20)showRush();else if(BIKE_LIVE&&!save.seenBike)showBike();else popMsg(res.new?'Account created. Sign in with it on any device!':'Welcome back, '+user);return}
+        // players without an online account start fresh: old device-only progress is not carried over
+        save=localOk&&!res.new?mergeSave(accts[key].save,res.save):norm(res.save);accts[key]={name:user,pin:h,save};
+        if(VIP){for(const id of ALL_RELEASED())if(!save.owned.includes(id))save.owned.push(id)}const gift=applyGift(res.new);store();ls.set('hr_last',user);tab='play';view=save.sel;menu();
+        POPQ=[];if(!save.seen20)POPQ.push(showRush);if(BIKE_LIVE&&!save.seenBike)POPQ.push(showBike);if(gift)POPQ.push(showGift);if(POPQ.length)nextPop();else popMsg(res.new?'Account created. Sign in with it on any device!':'Welcome back, '+user);return}
       if(res&&res.err==='wrong')return bad('Username taken / wrong PIN');
       if(res&&res.err==='locked')return bad('Too many wrong PINs. Try again in 10 minutes.');
       if(res&&res.err==='bad')return bad('Username: 3 to 16 letters, numbers or _. PIN: 4 to 6 digits.')}
@@ -634,7 +639,7 @@ function login(msg){mode='login';ov.hidden=false;clearTraffic();showHud(false);o
     if(VIP&&accts[key]&&accts[key].pin!==h)accts[key].pin=h;
     if(accts[key]){if(accts[key].pin!==h){lm.textContent='Username taken / wrong PIN';lp.value='';lp.focus();return}}
     else{const old=ls.get('hr_save'),first=!Object.keys(accts).length;accts[key]={name,pin:h,save:first&&old?norm(old):fresh()};if(first&&old)ls.del('hr_save');isNew=true}
-    user=accts[key].name;save=norm(accts[key].save);testify();if(VIP){for(const id of ALL_RELEASED())if(!save.owned.includes(id))save.owned.push(id)}const gift=applyGift(isNew);store();ls.set('hr_last',user);tab='play';view=save.sel;menu();if(gift)showGift();else if(!save.seen20)showRush();else if(BIKE_LIVE&&!save.seenBike)showBike();else popMsg(sbOn()?'Offline: using this device\'s save':isNew?'Account created':'Welcome back, '+user)};
+    user=accts[key].name;save=norm(accts[key].save);testify();if(VIP){for(const id of ALL_RELEASED())if(!save.owned.includes(id))save.owned.push(id)}const gift=applyGift(isNew);store();ls.set('hr_last',user);tab='play';view=save.sel;menu();POPQ=[];if(!save.seen20)POPQ.push(showRush);if(BIKE_LIVE&&!save.seenBike)POPQ.push(showBike);if(gift)POPQ.push(showGift);if(POPQ.length)nextPop();else popMsg(sbOn()?'Offline: using this device\'s save':isNew?'Account created':'Welcome back, '+user)};
   const run=()=>go().catch(err=>{lm.textContent='Could not sign in: '+(err&&err.message||err)});
   $('lgo').onclick=run;for(const i of[lu,lp])i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run()}}}
 function start(imp){rDmgG=0;rPull=0;MP.kind=MP.kind==='race'&&MP.link?'race':'wave';MP.solo=false;IMP=imp===true;impOn=false;if(MP.ready){MP.ready=false;mpSend({t:'p',...mpMe()})}if(carById(save.sel).unrel)save.sel='hatch';car=carById(save.sel);const pw=car.pw||{};PWR={lives:pw.lives||1,jumps:pw.jumps||0,nitro:pw.nitro||0,phase:pw.phase||0,smash:pw.smash||0,slowmo:pw.slowmo||0};if(IMP)PWR={lives:1,jumps:0,nitro:0,phase:0,smash:0,slowmo:0};py=0;vy=0;nitroT=0;phaseT=0;slowT=0;
